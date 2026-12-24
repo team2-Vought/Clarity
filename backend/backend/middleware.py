@@ -8,6 +8,10 @@ from backend.i18n import L
 
 
 HEALTH_PATH = '/api/health/'
+# Окрема перевірка бази — лише для ручного запуску. Render, keep-warm і вкладки
+# ходять на HEALTH_PATH кожні кілька секунд/хвилин: якби він робив запит у Neon,
+# база ніколи б не засинала і з'їдала 100 CU-год безкоштовного ліміту за ~17 днів.
+HEALTH_DB_PATH = '/api/health/db/'
 
 
 class HealthCheckMiddleware:
@@ -17,16 +21,21 @@ class HealthCheckMiddleware:
     SecurityMiddleware перенаправив би його на https (SECURE_SSL_REDIRECT), а
     перевірка хоста відхилила б 127.0.0.1, якого немає в ALLOWED_HOSTS. Тоді
     бекенд вічно «нездоровий», і воркер дискусій, що чекає на нього, не стартує.
-    Відповідь не залежить від хоста й нічого не розкриває: процес живий і база відповідає."""
+    Відповідь не залежить від хоста й нічого не розкриває: процес живий.
+    `/api/health/db/` додатково перевіряє, що база відповідає."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        if request.path == HEALTH_PATH and request.method in {'GET', 'HEAD'}:
-            with connection.cursor() as cursor:
-                cursor.execute('SELECT 1')
-            return JsonResponse({'ok': True}, headers={'Cache-Control': 'no-store'})
+        if request.method in {'GET', 'HEAD'}:
+            if request.path == HEALTH_PATH:
+                # без бази: інакше Neon не засинає (scale to zero)
+                return JsonResponse({'ok': True}, headers={'Cache-Control': 'no-store'})
+            if request.path == HEALTH_DB_PATH:
+                with connection.cursor() as cursor:
+                    cursor.execute('SELECT 1')
+                return JsonResponse({'ok': True, 'db': True}, headers={'Cache-Control': 'no-store'})
         return self.get_response(request)
 
 

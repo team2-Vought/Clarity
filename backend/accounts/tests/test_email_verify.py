@@ -101,6 +101,11 @@ class HealthTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {'ok': True})
 
+    def test_health_db(self):
+        response = self.client.get('/api/health/db/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {'ok': True, 'db': True})
+
     @override_settings(SECURE_SSL_REDIRECT=True, ALLOWED_HOSTS=['clarity.example.com'])
     def test_health_from_container_in_production(self):
         # healthcheck docker compose ходить по http на 127.0.0.1: ні редиректу, ні 400
